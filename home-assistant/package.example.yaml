@@ -1,0 +1,68 @@
+twc_manual: {}
+input_number:
+  wallbox_prud:
+    name: Prúd a strop FVE
+    icon: mdi:current-ac
+    min: 6
+    max: 16
+    step: 1
+    unit_of_measurement: A
+    mode: slider
+input_boolean:
+  wallbox_drzat_prud:
+    name: Interné povolenie ručnej regulácie
+    initial: true
+    icon: mdi:timer-sync-outline
+  wallbox_minimum_zo_siete:
+    name: Povoliť minimum aj zo siete
+    icon: mdi:transmission-tower-import
+automation:
+  - id: twc_manual_refresh
+    alias: Wallbox ručné držanie a kontrola
+    triggers:
+      - trigger: time_pattern
+        seconds: "/1"
+      - trigger: state
+        entity_id: input_boolean.wallbox_drzat_prud
+        to: "on"
+      - trigger: state
+        entity_id: automation.dynamicke_riadenie_nabijania
+        to: "off"
+    conditions:
+      - condition: state
+        entity_id: automation.dynamicke_riadenie_nabijania
+        state: "off"
+    actions:
+      - action: twc_manual.tick
+    mode: single
+    max_exceeded: silent
+  - id: twc_manual_slider_enable
+    alias: Wallbox povolenie ručnej regulácie posuvníkom
+    triggers:
+      - trigger: state
+        entity_id: input_number.wallbox_prud
+        to: null
+    conditions:
+      - condition: state
+        entity_id: automation.dynamicke_riadenie_nabijania
+        state: "off"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.wallbox_drzat_prud
+    mode: restart
+
+template:
+  - button:
+      - name: Reštart ESP32 wallboxu
+        default_entity_id: button.wallbox_esp_restart
+        unique_id: twc_manual_esp_restart
+        device_class: restart
+        press:
+          - action: twc_manual.reboot_esp
+      - name: Nútený reštart ESP32 wallboxu
+        default_entity_id: button.wallbox_esp_force_restart
+        unique_id: twc_wallbox_esp_force_restart
+        device_class: restart
+        press:
+          - action: twc_manual.force_reboot_esp

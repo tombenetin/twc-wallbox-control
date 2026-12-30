@@ -1,0 +1,6 @@
+      - name: Nútený reštart ESP32 wallboxu
+        default_entity_id: button.wallbox_esp_force_restart
+        unique_id: twc_wallbox_esp_force_restart
+        device_class: restart
+        press:
+          - action: twc_manual.force_reboot_esp

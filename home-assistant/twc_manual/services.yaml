@@ -1,0 +1,35 @@
+set_limit:
+  name: Ručný test wallboxu
+  description: Pri prebiehajúcom nabíjaní nastaví pod dohľadom limit na 60 sekúnd. Po vypršaní môže wallbox ponúknuť až 16 A.
+  fields:
+    amps:
+      name: Prúd na fázu
+      required: false
+      example: 8
+      selector:
+        number:
+          min: 6
+          max: 16
+          step: 1
+          unit_of_measurement: A
+tick:
+  name: Kontrola regulácie wallboxu
+  description: Kontrola aktívneho režimu, merania a dočasného limitu.
+trial3:
+  name: Skúška 3 A
+  description: Jednorazová požiadavka pod dohľadom. Limit sa neobnovuje.
+start_charging:
+  name: Spustiť nabíjanie
+  description: Odošle lokálny povel a overí zopnutý stykač a odber.
+stop_charging:
+  name: Zastaviť nabíjanie
+  description: Odošle lokálny povel a overí rozopnutý stykač a pokles odberu.
+toggle_charging:
+  name: Prepnúť nabíjanie
+  description: Podľa aktuálneho stavu wallboxu spustí alebo zastaví nabíjanie.
+reboot_esp:
+  name: Reštart ESP32 wallboxu
+  description: Reštartuje iba modul ESP32 a overí nové ID štartu.
+force_reboot_esp:
+  name: Nútený reštart ESP32 wallboxu
+  description: Reštartuje ESP32 aj pri poruche regulácie. Funkcia je dostupná len správcovi.

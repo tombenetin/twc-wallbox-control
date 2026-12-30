@@ -1,0 +1,11 @@
+.env
+.env.*
+__pycache__/
+*.pyc
+*.bin
+*.sig
+*.pem
+*.key
+*.log
+build/
+.twc-monitor
