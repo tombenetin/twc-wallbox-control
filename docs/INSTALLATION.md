@@ -1,46 +1,58 @@
 # Inštalácia
 
-## Konfigurácia
+## 1. ESP32
 
-Zdroj používa rezervované ukážkové IP adresy a ukážkovú MAC. Pred zostavením ich nastav pre svoju LAN.
+Použi Waveshare ESP32-S3-RS485-CAN a kompatibilný Tesla Wall Connector Gen3 s inštalačným stropom 16 A. Piny, rýchlosť a podporované správanie sú v [architektúre](ARCHITECTURE.md). V `firmware/twc/control.h` nahraď `192.0.2.140` IP adresou Wall Connectora.
 
-| Hodnota | Súbory |
-|---|---|
-| ESP `192.0.2.207` | `home-assistant/twc_manual/client.py`, `tools/wallbox.py` |
-| Wall Connector `192.0.2.140` | `firmware/twc/control.h`, HA klient, HA deploy a OTA nástroj |
-| HA host `192.0.2.224` | `home-assistant/deploy.sh` |
-| MAC `02:00:00:00:00:01` | `home-assistant/twc_manual/client.py` |
-
-Integrácia číta Digest heslo zo súboru `.twc-monitor` v konfigurácii HA. OTA klient používa lokálny súbor `~/.config/twc-monitor/monitor`. ESP používa lokálne nastavenia uložené v zariadení. Prevádzkové prístupové údaje neukladaj do Git. Verejný kľúč v zdroji je dôveryhodný verifikačný kľúč tejto inštalácie. Podpisový súkromný kľúč musí zostať mimo repozitára.
-
-## Zostavenie a testy
-
-Použi Arduino CLI, platformu ESP32 3.3.7 a ArduinoJson 7.4.2. Sketch je v `firmware/twc/`. Build skript vyberá ESP32-S3, USB CDC a 16 MB flash. Hostiteľský test používa C++17 a ArduinoJson z lokálneho adresára knižníc.
+Raz pre každú inštaláciu vytvor vlastný OTA podpisový kľúč. Príkazy spusti v Bash z koreňa repozitára.
 
 ```bash
-cd firmware
-bash build.sh
-python3 mock.py
-cd ../home-assistant
-python3 test_slider.py -v
-bash -n deploy.sh
+twc_key="$HOME/.config/twc-ota/signing.key"
+mkdir -p "$(dirname "$twc_key")"
+(umask 077; set -o noclobber; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 > "$twc_key")
+bash tools/configure-ota-key.sh "$twc_key"
 ```
 
-## Home Assistant
+Súkromný kľúč zálohuj mimo Gitu. Pre ďalšie buildy použi ten istý kľúč. Skript chráni existujúcu lokálnu hlavičku pred prepísaním.
 
-Skopíruj `twc_manual/` do `custom_components/twc_manual`. Nastav `twc_manual: {}` a pristav YAML z `package.example.yaml` podľa existujúcich entít. Príklad obsahuje posuvník, pravidelný cyklus, ovládanie ručného režimu a servisné tlačidlá. HA musí mať príslušné senzory Wall Connectora a pre dynamiku sieťové watty `sensor.energy_total`. Dynamický režim vyžaduje samostatné nastavenie a živé overenie.
-
-`deploy.sh` je migračný skript pre už existujúcu inštaláciu HA Supervised. Očakáva predchádzajúcu verziu HA 0.2.28, príslušný balík, existujúci dashboard Domov a neaktívny wallbox. Zálohuje integráciu, YAML aj dashboard, vykoná kontrolu konfigurácie a reštartuje Core. Skript `add-force-reboot-card.py` pridáva tlačidlo k existujúcemu posuvníku.
-
-## OTA
-
-Použi podpísaný **app-only** obraz zostavený pre túto dosku a schému partícií. Presný podpísaný obraz stabilného nasadenia ostáva v lokálnej zálohe vrátane manifestu. Pre inštalátor vlož obraz, podpis a `ota-manifest.json` do `firmware/`. Názvy súborov a hash musia sedieť s manifestom. `tools/install.py` je pripravený pre prechod z potvrdenej 0.1.16 na 0.1.17. OTA klient overuje podpis podľa kľúča zo sketchu.
+V Arduino CLI nainštaluj platformu ESP32 3.3.7 a knižnicu ArduinoJson 7.4.2. Prvýkrát nahraj firmware cez USB. Cestu k portu zistíš cez `arduino-cli board list`.
 
 ```bash
-python3 tools/install.py
-python3 tools/install.py --upload
+bash firmware/build.sh /dev/ttyACM0
 ```
 
-Upload spusti pri pozastavenom nabíjaní. Nezávislé vitals musia hlásiť otvorený stykač a odber pod 1 A na všetkých fázach. Kábel môže zostať zapojený. Po štarte over verziu, rast počtu CRC rámcov, stav `pending_verify` a dostupnosť návratu. Potom použi Digest `POST /ota/confirm` s `X-TWC-Diagnostic: vehicle-connected-idle` pri zapojenom neaktívnom vozidle alebo `vehicle-unplugged` pri odpojenom. Skontroluj stav `valid`.
+Na sériovej konzole (115200 baud) zadaj `wifi` a vyplň údaje siete. ESP vygeneruje vlastné Digest heslo. Príkaz `token` ho zobrazí. Lokálna IP adresa sa zobrazí po pripojení. HTTP port nechaj v dôveryhodnej LAN, pretože Digest nešifruje prenos.
 
-Ak sa nový slot správa nejasne, potvrdenie pozastav. K dispozícii je pôvodný `POST /ota/rollback`, pokiaľ ho stav ESP a wallboxu dovoľuje. Pri nedostupnom HTTP OTA ani API reštart nie sú doručiteľné.
+## 2. Home Assistant
+
+1. V `home-assistant/twc_manual/client.py` nastav IP adresy ESP a Wall Connectora a MAC adresu ESP. Nájdeš ju ako `device_id` v `GET /api/v1/status` na ESP po prihlásení Digest používateľom `monitor`.
+2. Skopíruj `twc_manual/` do `custom_components/twc_manual` v konfigurácii HA. Do súboru `.twc-monitor` v koreňovom adresári konfigurácie vlož iba Digest heslo z ESP. Súbor sprístupni iba účtu HA.
+3. Načítaj `home-assistant/package.example.yaml` ako balík HA. V `twc_manual/__init__.py` nastav `CONTACTOR` na entitu, ktorá je `on` pri zopnutom stykači. Skontroluj konfiguráciu a reštartuj HA.
+4. Pridaj na dashboard `input_number.wallbox_prud`, `sensor.twc_manual_status` a podľa potreby `button.wallbox_esp_force_restart`. Pri nabíjaní zmeň strop, over odber a zopakuj skúšku po piatich minútach. Dynamické riadenie FVE vyžaduje samostatné nastavenie a overenie.
+
+## 3. Aktualizácia OTA
+
+Pozastav nabíjanie. V lokálnom `/api/1/vitals` Wall Connectora over otvorený stykač a odber pod 1 A na každej fáze. Pre odpojené vozidlo nastav `mode=vehicle-unplugged`.
+
+```bash
+bash firmware/build.sh
+app=firmware/build/twc.ino.bin
+esp=http://192.0.2.207  # Nahraď adresou svojho ESP.
+mode=vehicle-connected-idle
+openssl dgst -sha256 -sign "$twc_key" -out "$app.sig" "$app"
+curl --fail-with-body --digest -u monitor \
+  -H "X-TWC-Diagnostic: $mode" \
+  -H "X-Firmware-Size: $(wc -c < "$app" | tr -d '[:space:]')" \
+  -H "X-Firmware-SHA256: $(openssl dgst -sha256 -r "$app" | cut -d ' ' -f1)" \
+  -H "X-Firmware-Signature: $(xxd -p "$app.sig" | tr -d '\n')" \
+  -F "firmware=@$app" "$esp/ota/upload"
+```
+
+Po návrate skontroluj cez `GET /` verziu, rast počtu CRC rámcov a stav `pending_verify`. Potvrď až po úspešnej kontrole a pri neaktívnom wallboxe.
+
+```bash
+curl --fail-with-body --digest -u monitor -X POST \
+  -H "X-TWC-Diagnostic: $mode" "$esp/ota/confirm"
+```
+
+Podobne funguje `POST /ota/rollback`, pokiaľ je predchádzajúci slot dostupný a firmware dovolí návrat.

@@ -9,3 +9,5 @@ __pycache__/
 *.log
 build/
 .twc-monitor
+firmware/twc/ota_public_key.local.h
+secrets.yaml

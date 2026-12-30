@@ -9,7 +9,7 @@ flowchart LR
     TWC -->|HTTP vitals| HA
 ```
 
-ESP prijíma známe rámce, sleduje stav linky a vysiela iba v očakávanom okne. Nastavenie je 115200 baud, 8N1. UART vysielací pin je GPIO17, prijímací pin GPIO18 a povolenie RS485 budiča GPIO21. Overené použitie je Waveshare ESP32-S3-RS485-CAN a Wall Connector s identitou zo sketchu. Zmeny elektrického zapojenia ani konfigurácie wallboxu nie sú súčasťou tohto projektu.
+ESP prijíma známe rámce, sleduje stav linky a vysiela iba v očakávanom okne. Nastavenie je 115200 baud, 8N1. UART vysielací pin je GPIO17, prijímací pin GPIO18 a povolenie RS485 budiča GPIO21. Overené použitie je Waveshare ESP32-S3-RS485-CAN a Wall Connector s dielom `1529455-02-D` a firmvérom `26.42.0+ga30347a18b9893`. Zmeny elektrického zapojenia ani konfigurácie wallboxu nie sú súčasťou tohto projektu.
 
 Manuálny priamy zápis používa hodnotu na 60 s. HA obnovuje poslednú hodnotu na pozadí, pokiaľ je regulácia dostupná. Pri obnove je 24 s cieľový interval, potvrdený je iba okamih lokálneho vyslania. Na výpadku siete alebo regulácie môže limit vypršať a Wall Connector návratom k inštalačnému stropu ponúkne až 16 A. Vozidlo môže odoberať menej. Hodnota na posuvníku je strop na fázu, nie meranie.
 

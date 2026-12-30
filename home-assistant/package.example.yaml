@@ -29,9 +29,8 @@ automation:
         entity_id: automation.dynamicke_riadenie_nabijania
         to: "off"
     conditions:
-      - condition: state
-        entity_id: automation.dynamicke_riadenie_nabijania
-        state: "off"
+      - condition: template
+        value_template: "{{ not is_state('automation.dynamicke_riadenie_nabijania', 'on') }}"
     actions:
       - action: twc_manual.tick
     mode: single
@@ -43,9 +42,8 @@ automation:
         entity_id: input_number.wallbox_prud
         to: null
     conditions:
-      - condition: state
-        entity_id: automation.dynamicke_riadenie_nabijania
-        state: "off"
+      - condition: template
+        value_template: "{{ not is_state('automation.dynamicke_riadenie_nabijania', 'on') }}"
     actions:
       - action: input_boolean.turn_on
         target:

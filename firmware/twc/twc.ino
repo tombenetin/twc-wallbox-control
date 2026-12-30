@@ -387,11 +387,8 @@ static bool allowRead() {
   return false;
 }
 
-// A/B OTA: only signed, app-only images; key remains private on the owner's Mac.
-static const char OTA_PUBLIC_KEY[] = R"KEY(-----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3CSl3U3fy5R9gwkIdDqkKJ9T+eJI
-S8cH1w0UBSRv+1dVvdYKNj1bAM90MEpVq391se+2ZvZ9w3V4D9Fk86UUSA==
------END PUBLIC KEY-----)KEY";
+// Each installation supplies its own OTA verification key.
+#include "ota_public_key.local.h"
 static std::atomic<bool> otaPending{false};
 static bool otaRollbackError=false;
 static bool pendingReconnectDone=false;

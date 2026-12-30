@@ -1,5 +1,9 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -eu
-mkdir -p /tmp/twcbuild/out-slider-027
-"${ARDUINO_CLI:-arduino-cli}" compile -j 4 --fqbn esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=16M,FlashMode=dio,PSRAM=disabled,PartitionScheme=default --build-path /tmp/twcbuild/out-slider-027 twc
-cp /tmp/twcbuild/out-slider-027/twc.ino.bin twc-0.1.17-baseline-ota-app.bin
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+fqbn='esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=16M,FlashMode=dio,PSRAM=disabled,PartitionScheme=default'
+cli="${ARDUINO_CLI:-arduino-cli}"
+"$cli" compile --fqbn "$fqbn" --build-path "$PWD/build" twc
+if [[ $# == 1 ]]; then
+  "$cli" upload --fqbn "$fqbn" --port "$1" --input-dir "$PWD/build" twc
+fi
