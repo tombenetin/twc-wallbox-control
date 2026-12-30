@@ -1,5 +1,11 @@
 # Inštalácia
 
+## Prepojenie cez RS-485
+
+ESP32 a Wall Connector prepoj dvojvodičovým tieneným krúteným párom. Na doske Waveshare použi port **RS-485**, na Wall Connectore komunikačnú svorkovnicu na zadnej strane. Zapojenie a polaritu over podľa označenia svoriek. Prácu vo vnútri wallboxu zver kvalifikovanému elektrikárovi, ktorý pred otvorením vypne napájanie na ističi.
+
+Tesla na tlačenej strane **57** zobrazuje zväčšený detail svorkovnice a vedenie kábla. Oficiálny postup na tejto strane je určený pre elektromer Tesla. [Schéma v európskom inštalačnom manuáli Tesla](https://energylibrary.tesla.com/docs/Public/Charging/WallConnector/Gen3/Install/3PT2/EMEA/Wall-Connector-3-Install-Manual-en-GB.pdf#page=58)
+
 ## 1. ESP32
 
 Použi Waveshare ESP32-S3-RS485-CAN a kompatibilný Tesla Wall Connector Gen3 s inštalačným stropom 16 A. Piny, rýchlosť a podporované správanie sú v [architektúre](ARCHITECTURE.md). V `firmware/twc/control.h` nahraď `192.0.2.140` IP adresou Wall Connectora.
