@@ -2,7 +2,7 @@ static void beginStep(Step s,ProbeKind k){
  step=s;armInternal(k);
 }
 static void failClosed(const char *why){
- reason=why;enabled=false;fault=true;
+ reason=why;enabled=false;fault=true;retainedAmps=0;
  if(step==CAP||step==BEFORE||step==WRITE_LIMIT||step==AFTER){
    auto &result=latest();
    result.state=(step==AFTER||(step==WRITE_LIMIT&&limitInFlight))?"unknown":"failed";
@@ -13,7 +13,7 @@ static void failClosed(const char *why){
    if(provisionalReadAt)result.provisionalAge=now-provisionalReadAt;
  }
  if(probePending())results[activeKind]=PROBE_ERROR;
- step=IDLE;
+ step=IDLE;retainedWrite=false;
 }
 static bool recoveryChecking(){
  return step==RECOVERY_CAP || step==RECOVERY_PROVISIONAL;
@@ -51,12 +51,13 @@ static void linkInterrupt(const char *why, bool uartError, bool hard){
  }
  fault=fault||rs485.state==LinkRecovery::BLOCKED;
  enabled=false;
+ retainedAmps=0;
  firstPollSeen=pairSeen=recoveryFirstSeen=false;
  quietSince=millis();
  configReadAt=provisionalReadAt=checkedAt=chargePreflightAt=0;
  recoveryVerified=false;
  recoveryToken="";
- step=IDLE;
+ step=IDLE;retainedWrite=false;
 }
 static bool fastPreparing(){return step==FAST_CAP || step==FAST_BEFORE;}
 static bool fastFresh(){
@@ -73,7 +74,7 @@ static void finishFastWithoutTx(const char *why){
  latest().state="expired_before_tx";
  latest().failure=why;
  if(probePending())results[activeKind]=PROBE_ERROR;
- step=IDLE;
+ step=IDLE;retainedWrite=false;
 }
 static void refreshFastInputs(){
  const uint32_t now=millis();
@@ -101,7 +102,36 @@ static void advance(){
     }
     else if(rs485.state==LinkRecovery::READ_ONLY && controlPrerequisites())
       beginStep(RECOVERY_CAP,CONFIG);
-  }else refreshFastInputs();
+  }else{
+    const uint32_t now=millis();
+    if(retainedBootGuard && now-retainedBootAt>=RETAINED_BOOT_WAIT_MS)
+      retainedBootGuard=false;
+    if(retainedAmps>=6 && !retainedBootGuard && healthy() &&
+       !diagnosticAmps && !probePending() &&
+       (!lease || (directLeaseAmps>=6 && now-lastWrite>=RETAINED_RENEW_MS &&
+                   now-lastWrite<45000)) &&
+       now-retainedAttemptAt>=RETAINED_RETRY_MS){
+      retainedAttemptAt=now;
+      if(fresh() || preflight()){
+        if(!active()){
+          enabled=true;enabledAt=millis();fastMode=true;
+          fastRefreshAt=millis()-3500;
+        }
+        if(directReady() && encode(retainedAmps,configMax,LIMIT_TEST_FRAME)){
+          retainedCommand=Result{};
+          retainedCommand.amps=retainedAmps;
+          retainedCommand.at=millis();
+          retainedCommand.fast=true;
+          retainedCommand.direct=true;
+          retainedCommand.txDeadline=millis()+3000;
+          retainedWrite=true;limitInFlight=false;
+          beginStep(WRITE_LIMIT,TEST_WRITE);
+          return;
+        }
+      }
+    }
+    refreshFastInputs();
+  }
   return;
  }
  if(!ready||!rs485.readsAllowed()){failClosed("uart");return;}
@@ -113,7 +143,7 @@ static void advance(){
  ProbeState r=results[activeKind];
  if(step==WRITE_LIMIT&&limitInFlight){
    if(latest().direct && !strcmp(latest().state,"sent")){
-     step=IDLE;limitInFlight=false;return;
+     step=IDLE;limitInFlight=false;retainedWrite=false;return;
    }
    latest().state="sent_unverified";lastWrite=testSentAt;lease=true;
    verifiedLeaseAmps=-1;verifiedLeaseId="";
@@ -129,7 +159,9 @@ static void advance(){
    return;
  }
  if(r!=PROBE_REPLY){
-   if((step==EXPIRE||step==RECHECK) && r==PROBE_NO_WINDOW && !expiryRetried){
+   // No diagnostic frame left the ESP. Keep the old lease blocked and
+   // repeat the read sequence after the backoff for as long as RX stays healthy.
+   if((step==EXPIRE||step==RECHECK) && r==PROBE_NO_WINDOW && healthy()){
      expiryRetried=true;expiryRetryAt=millis();
      step=IDLE;reason="expiry_waiting_for_window";
      return;
@@ -235,7 +267,7 @@ static void resultJson(JsonObject o,Result &r){
 }
 static void showStatus(){
  if(!allowRead())return;
- JsonDocument j;j["api_version"]=1;j["firmware_version"]="0.1.17-baseline-ota";j["boot_id"]=boot;
+ JsonDocument j;j["api_version"]=1;j["firmware_version"]=FIRMWARE_VERSION;j["boot_id"]=boot;
  j["device_id"]=WiFi.macAddress();j["uptime_ms"]=millis();j["uart_errors"]=errors;
  j["ota_confirm_pending"]=otaPending.load();
  j["link_state"]=rs485.name();
@@ -254,6 +286,8 @@ static void showStatus(){
  c["fast_limit"]=true;
  c["force_reboot"]=true;
  c["direct_limit"]=true;
+ c["retained_limit"]=true;
+ if(retainedAmps>=6)j["retained_limit_a"]=retainedAmps;
  c["slider_recovery"]=true;
  c["reboot"]=true;c["temporary_limit"]=true;c["start_stop"]=true;c["phase_switching"]=false;
  c["lease_seconds"]=60;c["validated_amperes"].add(8);c["validated_amperes"].add(10);
@@ -282,7 +316,7 @@ static void showStatus(){
      j["temporary_limit_a"]=provMax;j["estimated_remaining_s"]=provRemaining-(millis()-provisionalReadAt)/1000;
    }
  }
- if(countIds)resultJson(j["last_command"].to<JsonObject>(),latest());
+ if(countIds)resultJson(j["last_command"].to<JsonObject>(),history[countIds-1]);
  reply(200,j);
 }
 static void commandReply(int code,Result &r){
@@ -343,6 +377,7 @@ static void limitCommand(int trialAmps=0){
    preflightDuration=millis()-preflightStarted;
  }else if(!encode(a,configMax,LIMIT_TEST_FRAME)){message(423,"limit_encoding_failed");return;}
  if(replace){latest().state="superseded";latest().failure="newer_limit";}
+ retainedWrite=false;
  if(trialAmps){diagnosticAmps=trialAmps;usedTrial[trialAmps-3]=true;}
  // Keep the 64 most recent commands including the last verified limit.
  if(countIds==64){
@@ -371,6 +406,7 @@ static void armControl(){
       web.header("X-TWC-Diagnostic")!="supervised-fast")){
     message(423,"blocked");return;
   }
+  if(retainedBootGuard){message(409,"wait_for_expiry");return;}
   if(lease && (!recovering || millis()-lastWrite<75000)){
     message(423,"wait_for_expiry");return;
   }
@@ -468,7 +504,7 @@ static void routes(){
  web.on("/api/v1/control/arm",HTTP_POST,armControl);
  web.on("/api/v1/control/disarm",HTTP_POST,[]{
   if(!allowRead())return;
-  enabled=false;fastMode=false;
+  retainedAmps=0;enabled=false;fastMode=false;
   if(fastPreparing()){
     if(probePending())results[activeKind]=PROBE_ERROR;
     step=IDLE;

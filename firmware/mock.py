@@ -124,18 +124,74 @@ int main(int argc,char **argv){
  }
  if(scenario=="expiry_no_window" || scenario=="expiry_no_window_twice"){
   clockMs+=76000;lastWrite=clockMs-76000;lease=true;directLeaseAmps=15;
-  enabled=false;advance();assert(step==EXPIRE);
-  clockMs+=10001;probeTick();advance();
+  enabled=false;rs485.observeMeter(clockMs);advance();assert(step==EXPIRE);
+  clockMs+=10001;rs485.observeMeter(clockMs);probeTick();advance();
   assert(!fault&&lease&&expiryRetried&&step==IDLE&&!tx);
   advance();assert(step==IDLE);
-  clockMs+=4000;advance();assert(step==EXPIRE);
+  clockMs+=4000;rs485.observeMeter(clockMs);advance();assert(step==EXPIRE);
   if(scenario=="expiry_no_window_twice"){
-    clockMs+=10001;probeTick();advance();
-    assert(fault&&lease&&!tx);return 0;
+    clockMs+=10001;rs485.observeMeter(clockMs);probeTick();advance();
+    assert(!fault&&lease&&expiryRetried&&step==IDLE&&!tx);
+    assert(post("8")==423 && !tx);
+    clockMs+=3999;advance();assert(step==IDLE&&!tx);
+    ++clockMs;rs485.observeMeter(clockMs);advance();assert(step==EXPIRE);
+    window();typedReply(false,32);assert(step==RECHECK && tx==1);
+    clockMs+=10001;rs485.observeMeter(clockMs);probeTick();advance();
+    assert(!fault&&lease&&expiryRetried&&step==IDLE&&tx==1);
+    clockMs+=4000;rs485.observeMeter(clockMs);advance();assert(step==EXPIRE);
+    window();typedReply(false,32);assert(step==RECHECK);
+    window();typedReply(true,16);
+    assert(!fault&&!lease&&!expiryRetried&&step==IDLE&&tx==3&&!limitInFlight);
+    web.diagnostic="supervised-fast";
+    armControl();assert(web.code==200 && active());
+    checkedAt=clockMs; // The mock preflight omits the HTTP timestamp side effect.
+    web.directHeader="1";web.deadline=std::to_string(clockMs+3000);
+    assert(post("8")==202 && tx==3);
+    window();assert(tx==4 && LIMIT_TEST_FRAME[11]==8 && String(latest().state)=="sent");
+    return 0;
   }
   window();typedReply(false,32);assert(step==RECHECK);
   window();typedReply(true,16);
   assert(!fault&&!lease&&!expiryRetried&&step==IDLE&&tx==2&&!limitInFlight);
+  return 0;
+ }
+ if(scenario=="retained_boot"){
+  enabled=false;retainedAmps=9;retainedBootGuard=true;retainedBootAt=clockMs;
+  clockMs+=RETAINED_BOOT_WAIT_MS-1;rs485.observeMeter(clockMs);
+  advance();assert(retainedBootGuard && !enabled && !tx);
+  web.diagnostic="supervised-fast";
+  armControl();assert(web.code==409 && !enabled);
+  ++clockMs;checkedAt=clockMs;
+  advance();assert(!retainedBootGuard && step==FAST_CAP && !tx);
+  window();typedReply(true,16);
+  window();typedReply(false,32);
+  clockMs+=RETAINED_RETRY_MS;rs485.observeMeter(clockMs);
+  advance();assert(retainedWrite && step==WRITE_LIMIT && tx==2);
+  window();assert(tx==3 && LIMIT_TEST_FRAME[11]==9 && String(latest().state)=="sent");
+  return 0;
+ }
+ if(scenario=="retained_limit"){
+  fastMode=true;fastRefreshAt=clockMs;configMax=16;configReadAt=clockMs;
+  provMax=32;provRemaining=-1;provReportedConfigured=32;provisionalReadAt=clockMs;
+  web.directHeader="1";web.deadline=std::to_string(clockMs+3000);
+  assert(post("8")==202);
+  window();assert(results[activeKind]==PROBE_WAITING);memcpy(bytes,LIMIT_TEST_FRAME,16);used=16;dump("echo");advance();
+  assert(retainedAmps==8 && tx==1 && step==IDLE);
+  clockMs=lastWrite+RETAINED_RENEW_MS;
+  rs485.observeMeter(clockMs);checkedAt=configReadAt=clockMs;
+  advance();assert(retainedWrite&&step==WRITE_LIMIT&&tx==1);
+  window();assert(results[activeKind]==PROBE_WAITING);memcpy(bytes,LIMIT_TEST_FRAME,16);used=16;dump("echo");advance();
+  assert(!retainedWrite&&step==IDLE&&tx==2&&LIMIT_TEST_FRAME[11]==8);
+  assert(history[countIds-1].id==id && String(history[countIds-1].state)=="sent");
+  clockMs=lastWrite+RETAINED_RENEW_MS;
+  rs485.observeMeter(clockMs);checkedAt=configReadAt=clockMs;
+  advance();assert(retainedWrite&&step==WRITE_LIMIT&&tx==2);
+  id[0]='2';web.deadline=std::to_string(clockMs+3000);
+  assert(post("10")==202 && !retainedWrite && tx==2);
+  window();assert(results[activeKind]==PROBE_WAITING);memcpy(bytes,LIMIT_TEST_FRAME,16);used=16;dump("echo");advance();
+  assert(retainedAmps==10 && tx==3 && LIMIT_TEST_FRAME[11]==10);
+  linkInterrupt("test_fault",true,true);
+  assert(!retainedAmps&&fault&&!enabled);
   return 0;
  }
  if(scenario=="direct_latest"){
@@ -493,7 +549,7 @@ with TemporaryDirectory(prefix="twc017-test-") as directory:
     for scenario in (
         "charge charge_error longrun trial3 trial4 trial5 normal wrap lost window stale stale_config stale_provisional cap_retry cap_retry_exhausted before_retry retry_stale uart vitals "
         "gates recover cap_bad inhibit active_provisional identity read_timeout known_lease repeat "
-        "poll_gap poll_order no_rx unexpected storage wifi ota_pending ota_status meter_without_pair force_reboot http_bus_priority auto_expiry auto_expiry_bad expiry_no_window expiry_no_window_twice direct_latest fast_prepare fast_write fast_expired fast_not_ready gate_race "
+        "poll_gap poll_order no_rx unexpected storage wifi ota_pending ota_status meter_without_pair force_reboot http_bus_priority auto_expiry auto_expiry_bad expiry_no_window expiry_no_window_twice retained_boot retained_limit direct_latest fast_prepare fast_write fast_expired fast_not_ready gate_race "
         "tx_error write_error readback_error"
     ).split():
         sp.run([str(binary),scenario],check=True)

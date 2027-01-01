@@ -1,4 +1,4 @@
-// TWC RS485 Monitor v0.1.17-baseline-ota for Waveshare ESP32-S3-RS485-CAN (SKU 32154).
+// TWC RS485 Monitor v0.1.20-baseline-ota for Waveshare ESP32-S3-RS485-CAN (SKU 32154).
 // Baseline 0.1.2 boot and OTA with supervised current control.
 // Local Wi-Fi provisioning through USB; digest-authenticated telemetry and one-shot diagnostic reads.
 #include <Arduino.h>
@@ -77,6 +77,7 @@ static bool limitInFlight=false;
 static bool recoveryVerified=false, recoveryFirstSeen=false, chargeInFlight=false;
 static uint32_t recoveryFirstAt=0;
 
+static constexpr char FIRMWARE_VERSION[]="0.1.20-baseline-ota";
 #include "control.h"
 extern "C" bool verifyRollbackLater();
 static const char *probeName(ProbeState p) {
@@ -320,6 +321,7 @@ static void probeTick() {
     linkInterrupt("uart_tx", true, true);
   else if(activeKind==TEST_WRITE && latest().direct){
     latest().state="sent";
+    retainedAmps=latest().amps;
     lastWrite=testSentAt;lease=true;directLeaseAmps=latest().amps;expiryRetried=false;
     verifiedLeaseAmps=-1;verifiedLeaseId="";
     enabledAt=millis();reason="limit_sent";
@@ -340,7 +342,7 @@ static bool check(esp_err_t result, const char *what) {
 static String statusText() {
   String s;
   s.reserve(480);
-  s += "TWC-RS485-MONITOR v0.1.17-baseline-ota | SUPERVISED SLIDER\n";
+  s += "TWC-RS485-MONITOR v"; s += FIRMWARE_VERSION; s += " | SUPERVISED SLIDER\n";
   s += "build=helianthus-slider-fast\nbaud=115200 format=8N1\nready="; s += ready ? "1" : "0";
   s += " EN="; s += gpio_get_level(EN_PIN);
   s += "\nuptime_ms="; s += millis();
@@ -691,6 +693,12 @@ void setup() {
           check(uart_set_rx_timeout(PORT, 4), "uart_set_rx_timeout");
   storageOK = prefs.begin("twcmon", false);
   if (storageOK) {
+    const auto savedLimit=prefs.getUChar("retained_a",0);
+    if(savedLimit>=6 && savedLimit<=16){
+      retainedAmps=savedLimit;
+      retainedBootAt=millis();
+      retainedBootGuard=true;
+    }
     token = prefs.getString("http_token", "");
     ssid = prefs.getString("ssid", "");
     password = prefs.getString("pass", "");
@@ -698,7 +706,7 @@ void setup() {
   boot=String(esp_random(),HEX)+String(esp_random(),HEX);
   setupWeb();
   if (storageOK && ssid.length() && password.length() >= 8 && token.length() == 32) connectWifi();
-  Serial.println("TWC-RS485-MONITOR v0.1.17-baseline-ota | SUPERVISED SLIDER"); help();
+  Serial.print("TWC-RS485-MONITOR v"); Serial.println(FIRMWARE_VERSION); help();
 }
 void loop() {
   if (ready) {
@@ -742,6 +750,12 @@ void loop() {
   // Let an already armed probe use its existing window before serving HTTP.
   // Finish a committed restart before accepting another HTTP request.
   otaTick();
+  static int storedLimit=-1;
+  if(storageOK && !otaBlocked() && !reserveBusWindow(millis()) && uartIdle()){
+    if(storedLimit<0)storedLimit=prefs.getUChar("retained_a",0);
+    if(storedLimit!=retainedAmps && prefs.putUChar("retained_a",retainedAmps)==1)
+      storedLimit=retainedAmps;
+  }
   if(!otaReboot && !otaRollbackRequest && !reserveBusWindow(millis()))wifiTick();
   if (millis() - lastHeartbeat >= 5000) {
     lastHeartbeat = millis();

@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+  - type: entities
+    entities:
+      - input_number.wallbox_prud
+      - sensor.twc_manual_status
+      - entity: automation.wallbox_nabijanie_z_prebytkov
+        name: Dynamické nabíjanie
+  - type: button
+    name: Nabíjanie
+    icon: mdi:ev-station
+    tap_action:
+      action: perform-action
+      perform_action: twc_manual.toggle_charging

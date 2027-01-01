@@ -1,1 +1,1 @@
-{"domain":"twc_manual","name":"Wallbox","version":"0.2.29","documentation":"https://example.invalid/wallbox","codeowners":[],"iot_class":"local_polling"}
+{"domain":"twc_manual","name":"Wallbox","version":"0.2.32","documentation":"https://github.com/tombenetin/twc-wallbox-control","codeowners":[],"iot_class":"local_polling"}

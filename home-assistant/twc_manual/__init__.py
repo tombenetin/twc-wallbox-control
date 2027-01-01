@@ -189,7 +189,7 @@ async def async_setup(hass, config):
             reboot_pending=False
             raise HomeAssistantError(str(exc)) from None
 
-    async def handle_direct(j, slider_state, amps, modes, token):
+    async def handle_direct(j, slider_state, amps, modes, token, slider_event):
         nonlocal direct_pending,last,last_sent
         boot=j["boot_id"]
         cmd=j.get("last_command") or {}
@@ -216,6 +216,9 @@ async def async_setup(hass, config):
                 require(monotonic()-submitted<8,"ESP nepotvrdilo odoslanie")
                 return
 
+        if j["capabilities"].get("retained_limit") and j.get("retained_limit_a") is not None:
+            if j["retained_limit_a"] == amps or not slider_event:
+                return
         if not j["control"]["enabled"]:
             if not j["control"]["busy"] and j["temporary_limit_a"] is None and j.get("last_sent_limit_a") is None:
                 await api("control/arm-fast",boot,{"recovery_token":token} if token else None)
@@ -336,7 +339,7 @@ async def async_setup(hass, config):
                     failure=control_block_reason(j,token is not None)
                     require(failure is None,failure)
                 if hold and j["capabilities"].get("direct_limit") is True:
-                    await handle_direct(j,slider_state,slider_selected,modes,token)
+                    await handle_direct(j,slider_state,slider_selected,modes,token,slider_event)
                     return
                 fast_supported=j["capabilities"].get("fast_limit") is True
                 fast_request=hold and fast_supported

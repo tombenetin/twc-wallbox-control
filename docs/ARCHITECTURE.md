@@ -11,7 +11,7 @@ flowchart LR
 
 ESP prijíma známe rámce, sleduje stav linky a vysiela iba v očakávanom okne. Nastavenie je 115200 baud, 8N1. UART vysielací pin je GPIO17, prijímací pin GPIO18 a povolenie RS485 budiča GPIO21. Overené použitie je Waveshare ESP32-S3-RS485-CAN a Wall Connector s dielom `1529455-02-D` a firmvérom `26.42.0+ga30347a18b9893`. Zmeny elektrického zapojenia ani konfigurácie wallboxu nie sú súčasťou tohto projektu.
 
-Manuálny priamy zápis používa hodnotu na 60 s. HA obnovuje poslednú hodnotu na pozadí, pokiaľ je regulácia dostupná. Pri obnove je 24 s cieľový interval, potvrdený je iba okamih lokálneho vyslania. Na výpadku siete alebo regulácie môže limit vypršať a Wall Connector návratom k inštalačnému stropu ponúkne až 16 A. Vozidlo môže odoberať menej. Hodnota na posuvníku je strop na fázu, nie meranie.
+Priamy zápis nastavuje limit na 60 sekúnd. ESP od verzie 0.1.19 ukladá naposledy vyslaný limit a pri potvrdených podmienkach nabíjania ho obnovuje približne každých 24 sekúnd. Nová hodnota má prednosť pred obnovou, ktorá ešte nezačala vysielať. Po reštarte ESP čaká na expiráciu predošlého limitu a overí konfiguráciu a stav wallboxu. Chyba linky alebo explicitné vypnutie regulácie obnovu zastaví. Pri dlhšom výpadku ESP alebo RS‑485 môže Wall Connector znova ponúknuť inštalačný strop. Vozidlo môže odoberať menej.
 
 ## HTTP API ESP32
 
@@ -20,7 +20,7 @@ Príkazy vyžadujú Digest používateľa `monitor`. Príkazy viazané na relác
 | Metóda a cesta | Funkcia |
 |---|---|
 | `GET /`, `GET /log` | Diagnostika RX, verzie, Wi-Fi a OTA |
-| `GET /api/v1/status` | Údaje o linke, stave ovládania, možnostiach a poslednom príkaze |
+| `GET /api/v1/status` | Údaje o linke, možnostiach, uloženom limite a poslednom príkaze |
 | `POST /api/v1/control/arm` | Povolenie riadenia s kontrolou predpokladov |
 | `POST /api/v1/control/disarm` | Vypnutie regulácie |
 | `POST /api/v1/limit` | Ohraničený limit s UUID a hodnotou ampérov |

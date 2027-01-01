@@ -66,7 +66,7 @@ class EspRejected(ValueError):
         self.status = status
 
 
-RECOVERY_FIRMWARE = {"0.1.7-baseline-ota", "0.1.8-baseline-ota", "0.1.9-baseline-ota", "0.1.10-baseline-ota", "0.1.11-baseline-ota", "0.1.12-baseline-ota", "0.1.13-baseline-ota", "0.1.14-baseline-ota", "0.1.15-baseline-ota", "0.1.16-baseline-ota", "0.1.17-baseline-ota"}
+RECOVERY_FIRMWARE = {"0.1.7-baseline-ota", "0.1.8-baseline-ota", "0.1.9-baseline-ota", "0.1.10-baseline-ota", "0.1.11-baseline-ota", "0.1.12-baseline-ota", "0.1.13-baseline-ota", "0.1.14-baseline-ota", "0.1.15-baseline-ota", "0.1.16-baseline-ota", "0.1.17-baseline-ota", "0.1.18-baseline-ota", "0.1.19-baseline-ota", "0.1.20-baseline-ota"}
 SUPPORTED_FIRMWARE = RECOVERY_FIRMWARE | {
     "0.6.1", "0.6.2", "0.6.3", "0.6.4", "0.6.5", "0.6.6", "0.6.7", "0.6.8", "0.6.10",
     "0.1.3-baseline-ota", "0.1.5-baseline-ota", "0.1.6-baseline-ota",

@@ -21,7 +21,7 @@ bash tools/configure-ota-key.sh "$twc_key"
 
 Súkromný kľúč zálohuj mimo Gitu. Pre ďalšie buildy použi ten istý kľúč. Skript chráni existujúcu lokálnu hlavičku pred prepísaním.
 
-V Arduino CLI nainštaluj platformu ESP32 3.3.7 a knižnicu ArduinoJson 7.4.2. Prvýkrát nahraj firmware cez USB. Cestu k portu zistíš cez `arduino-cli board list`.
+V Arduino CLI nainštaluj platformu ESP32 3.3.13 a knižnicu ArduinoJson 7.4.2. Prvýkrát nahraj firmware cez USB. Cestu k portu zistíš cez `arduino-cli board list`.
 
 ```bash
 bash firmware/build.sh /dev/ttyACM0
@@ -34,7 +34,11 @@ Na sériovej konzole (115200 baud) zadaj `wifi` a vyplň údaje siete. ESP vygen
 1. V `home-assistant/twc_manual/client.py` nastav IP adresy ESP a Wall Connectora a MAC adresu ESP. Nájdeš ju ako `device_id` v `GET /api/v1/status` na ESP po prihlásení Digest používateľom `monitor`.
 2. Skopíruj `twc_manual/` do `custom_components/twc_manual` v konfigurácii HA. Do súboru `.twc-monitor` v koreňovom adresári konfigurácie vlož iba Digest heslo z ESP. Súbor sprístupni iba účtu HA.
 3. Načítaj `home-assistant/package.example.yaml` ako balík HA. V `twc_manual/__init__.py` nastav `CONTACTOR` na entitu, ktorá je `on` pri zopnutom stykači. Skontroluj konfiguráciu a reštartuj HA.
-4. Pridaj na dashboard `input_number.wallbox_prud`, `sensor.twc_manual_status` a podľa potreby `button.wallbox_esp_force_restart`. Pri nabíjaní zmeň strop, over odber a zopakuj skúšku po piatich minútach. Dynamické riadenie FVE vyžaduje samostatné nastavenie a overenie.
+4. Pridaj na dashboard `input_number.wallbox_prud`, `sensor.twc_manual_status` a podľa potreby `button.wallbox_esp_force_restart`. Pri nabíjaní zmeň strop, over odber a zopakuj skúšku po piatich minútach. Na ovládanie nabíjania a automatizácie môžeš použiť [vzor panela](../home-assistant/dashboard.example.yaml).
+
+### Nabíjanie z prebytkov
+
+Načítaj aj `home-assistant/solar-700w.example.yaml` ako samostatný balík. Uprav entitu stykača na rovnaký identifikátor ako v integrácii. `sensor.energy_total` musí udávať výkon vo wattoch, s kladným znamienkom pri odbere zo siete a záporným pri dodávke. Zapni **Wallbox nabíjanie z prebytkov** a prípadnú staršiu reguláciu vypni. Pri 6 A môže nabíjanie pokračovať aj s odberom zo siete.
 
 ## 3. Aktualizácia OTA
 

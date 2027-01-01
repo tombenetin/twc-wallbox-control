@@ -1,0 +1,29 @@
+automation:
+  - id: twc_solar_surplus_700w
+    alias: Wallbox nabíjanie z prebytkov
+    initial_state: false
+    triggers:
+      - trigger: time_pattern
+        seconds: "/10"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.tesla_wall_connector_stykac_je_zatvoreny
+        state: "on"
+      - condition: template
+        value_template: >-
+          {{ is_number(states('sensor.energy_total'))
+             and state_attr('sensor.energy_total', 'unit_of_measurement') == 'W'
+             and is_number(states('input_number.wallbox_prud')) }}
+    actions:
+      - variables:
+          amps: "{{ states('input_number.wallbox_prud') | int }}"
+          grid_w: "{{ states('sensor.energy_total') | float }}"
+          next_amps: "{{ [6, [16, amps + ((-grid_w / 700) | int)] | min] | max }}"
+      - condition: template
+        value_template: "{{ next_amps | int != amps | int }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.wallbox_prud
+        data:
+          value: "{{ next_amps }}"
+    mode: single

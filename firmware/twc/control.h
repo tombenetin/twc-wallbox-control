@@ -21,6 +21,15 @@ struct Result {
  uint32_t txDeadline=0;
 };
 static Result history[64];
+static Result retainedCommand;
+static bool retainedWrite=false;
+static int retainedAmps=0;
+static uint32_t retainedAttemptAt=0;
+static uint32_t retainedBootAt=0;
+static bool retainedBootGuard=false;
+static constexpr uint32_t RETAINED_RENEW_MS=24000;
+static constexpr uint32_t RETAINED_RETRY_MS=4000;
+static constexpr uint32_t RETAINED_BOOT_WAIT_MS=75000;
 static int countIds=0;
 static uint8_t LIMIT_TEST_FRAME[16];
 static bool enabled=false, fault=false, lease=false;
@@ -44,7 +53,7 @@ static bool recoveryHeader(){
 }
 static bool active(){return enabled&&millis()-enabledAt<120000&&healthy();}
 static bool fresh(){return checkedAt&&millis()-checkedAt<12000;}
-static Result &latest(){return history[countIds?countIds-1:0];}
+static Result &latest(){return retainedWrite?retainedCommand:history[countIds?countIds-1:0];}
 static const char *beforeBlockReason(){
  if(provReportedConfigured!=32)return "provisional_config_mismatch";
  if(provInhibit>0)return "provisional_inhibited";
